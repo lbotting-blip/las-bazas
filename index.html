@@ -70,7 +70,7 @@ const cp=o=>JSON.parse(JSON.stringify(o)),sum=a=>a.reduce((x,y)=>x+(y||0),0),ran
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem('podrida.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('podrida.'+k,JSON.stringify(v))}catch{}}};
 const DEF={hook:false,jackpot:false,minus:false,ntall:false};
 const RULES=[['hook','No puede dar justo','Lo pedido entre todos no puede sumar igual que las cartas repartidas. No corre en las rondas de 1'],
- ['jackpot','Jackpot','El que pide más de la mitad de las bazas de la ronda y cumple suma 20 en vez de 10, más las que hizo'],
+ ['jackpot','Jackpot','El que pide más de la mitad de las bazas de la ronda y cumple suma 20 en vez de 10, más las que hizo. Corre desde la ronda de 4 hasta la otra de 4'],
  ['minus','Restar','El que no cumple pierde 10, pero suma las bazas que hizo'],
  ['ntall','Una sin triunfo por jugador','Se juegan tantas rondas sin triunfo como jugadores, así a cada uno le toca ser mano']];
 const old=ls.get('draft2',null)||{};
@@ -82,7 +82,7 @@ if(!games[cur])cur=null;
 const G=()=>games[cur];
 const newR=(x,n)=>({c:x.c,nt:!!x.nt,bids:Array(n).fill(null),made:Array(n).fill(null),done:false});
 const full=a=>!a.includes(null),closed=r=>full(r.bids)&&full(r.made)&&sum(r.made)===r.c;
-const pts=(o,b,m,c)=>b===m?(o.jackpot&&b*2>c?20:10)+m:o.minus?m-10:m;
+const pts=(o,b,m,c)=>b===m?(o.jackpot&&c>=4&&b*2>c?20:10)+m:o.minus?m-10:m;
 const totals=(g,upto=1e9)=>g.names.map((_,p)=>sum(g.rounds.map((r,i)=>r.made[p]!==null&&r.bids[p]!==null&&i<upto?pts(g.opts,r.bids[p],r.made[p],r.c):0)));
 const nowI=g=>g.rounds.findIndex(r=>!r.done);
 const dealer=(g,i)=>(g.first+i)%g.names.length;
