@@ -1,7 +1,7 @@
 {
- "name": "Las Basas",
- "short_name": "Las Basas",
- "description": "Anotador de puntos para jugar a Las Basas",
+ "name": "Las Bazas",
+ "short_name": "Las Bazas",
+ "description": "Anotador de puntos para jugar a Las Bazas",
  "lang": "es-AR",
  "id": "./",
  "start_url": "./",

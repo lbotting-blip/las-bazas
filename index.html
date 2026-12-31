@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="es-AR"><head><meta charset="utf-8">
-<title>Las Basas</title>
-<meta name="description" content="Anotador de puntos para jugar a Las Basas, también llamado La Podrida.">
+<title>Las Bazas</title>
+<meta name="description" content="Anotador de puntos para jugar a Las Bazas, también llamado La Podrida.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
-<meta name="apple-mobile-web-app-title" content="Las Basas">
+<meta name="apple-mobile-web-app-title" content="Las Bazas">
 <meta name="theme-color" content="#fcfcfa" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1b1e22" media="(prefers-color-scheme: dark)">
-<meta property="og:title" content="Las Basas"><meta property="og:description" content="Anotador de puntos para jugar a Las Basas.">
+<meta property="og:title" content="Las Bazas"><meta property="og:description" content="Anotador de puntos para jugar a Las Bazas.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @font-face{font-family:"Familjen Grotesk";font-weight:400 700;font-display:swap;src:url(fonts/familjen-grotesk.woff2) format("woff2")}
@@ -61,7 +61,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:
 .g button,.acts button,#end{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}#end{padding-left:0}
 .acts{display:flex;gap:6px 18px;flex-wrap:wrap}.acts button{padding-left:0}#st{color:var(--mute);font-size:14px}
 </style></head><body>
-<header><h1>Las Basas</h1></header>
+<header><h1>Las Bazas</h1></header>
 <main><nav id="nav" aria-label="Secciones"></nav><div id="app"></div><p id="st" role="status"></p></main>
 <script>
 {
@@ -70,8 +70,8 @@ const cp=o=>JSON.parse(JSON.stringify(o)),sum=a=>a.reduce((x,y)=>x+(y||0),0),ran
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem('podrida.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('podrida.'+k,JSON.stringify(v))}catch{}}};
 const DEF={hook:false,jackpot:false,minus:false,ntall:false};
 const RULES=[['hook','No puede dar justo','Lo pedido entre todos no puede sumar igual que las cartas repartidas. No corre en las rondas de 1'],
- ['jackpot','Jackpot','El que pide más de la mitad de las basas de la ronda y cumple suma 20 en vez de 10, más las que hizo'],
- ['minus','Restar','El que no cumple pierde 10, pero suma las basas que hizo'],
+ ['jackpot','Jackpot','El que pide más de la mitad de las bazas de la ronda y cumple suma 20 en vez de 10, más las que hizo'],
+ ['minus','Restar','El que no cumple pierde 10, pero suma las bazas que hizo'],
  ['ntall','Una sin triunfo por jugador','Se juegan tantas rondas sin triunfo como jugadores, así a cada uno le toca ser mano']];
 const old=ls.get('draft2',null)||{};
 let games=ls.get('games',{}),synced=ls.get('synced',{}),cur=ls.get('cur',null),draft=ls.get('draft3',null)||{names:old.names||['','','',''],first:old.first||0,opts:{...DEF,...old.opts}};
@@ -140,8 +140,8 @@ function ronda(){const g=G();if(!g)return setup();const n=nowI(g),a=active(g),i=
  else{const q=g.rounds[n];head=`<div><h2>${q.c} ${q.c>1?'cartas':'carta'}</h2><p>${q.nt?'<b>Sin triunfo</b><br>':''}Ronda ${n+1} de ${g.rounds.length}<br>Reparte <b>${esc(g.names[dealer(g,n)])}</b><br>Mano <b>${esc(g.names[order(g,n)[0]])}</b></p></div>${fan(q.c)}`}
  if(r){const s=sum(r.bids),h=sum(r.made),bf=full(r.bids),mf=full(r.made);let m,bad=false;
   if(!bf)m=`Van pedidas ${s} de ${r.c}`;else if(g.opts.hook&&r.c>1&&s===r.c){bad=true;m=`Lo pedido da justo ${r.c}: cambien un pedido`}
-  else if(!mf)m=r.made.every(x=>x===null)?(s===r.c?`Pidieron justo ${r.c}`:s>r.c?`Pidieron ${s} y hay ${r.c} basas: no pueden cumplir todos`:`Pidieron ${s} y hay ${r.c} basas: alguien se lleva de más`):`Van ${h} de ${r.c} basas`;
-  else if(h!==r.c){bad=true;m=`En la ronda de ${lab(r)} suman ${h} basas y se jugaron ${r.c}. Tocá la casilla que esté mal.`}else m=`Ronda de ${lab(r)} completa`;
+  else if(!mf)m=r.made.every(x=>x===null)?(s===r.c?`Pidieron justo ${r.c}`:s>r.c?`Pidieron ${s} y hay ${r.c} bazas: no pueden cumplir todos`:`Pidieron ${s} y hay ${r.c} bazas: alguien se lleva de más`):`Van ${h} de ${r.c} bazas`;
+  else if(h!==r.c){bad=true;m=`En la ronda de ${lab(r)} suman ${h} bazas y se jugaron ${r.c}. Tocá la casilla que esté mal.`}else m=`Ronda de ${lab(r)} completa`;
   let ban=-1;if(a&&a.k==='bids'&&g.opts.hook&&r.c>1&&a.p===dealer(g,i)){const o=r.bids.filter((_,p)=>p!==a.p);if(full(o))ban=r.c-sum(o)}
   pad=`<section class="panel dock">${a?`<h3>${esc(g.names[a.p])}: ${a.k==='bids'?'¿cuántas pide?':'¿cuántas hizo?'}${a.k==='made'?` <small>Pidió ${r.bids[a.p]}</small>`:''}</h3><div class="pad">${range(r.c+1).map(v=>`<button id="v${v}" data-a="val" data-v="${v}" aria-pressed="${r[a.k][a.p]===v}" class="${v===ban?'no':''} ${a.k==='made'&&v===r.bids[a.p]?'bid':''}" ${v===ban?'disabled':''}>${v}</button>`).join('')}</div>`:''}<p class="${bad?'bad':''}" role="status">${m}</p></section>`}
  const cell=(q,j,p,k)=>{const v=q[k][p],can=(j===n||q.done||n<0||q.made.some(x=>x!==null))&&(k==='bids'||full(q.bids)),on=a&&a.i===j&&a.p===p&&a.k===k;let c=k==='bids'?'b':'m',x=v??'',l=`${g.names[p]}, ronda de ${lab(q)}, ${k==='bids'?'pide':'hizo'} ${v??'sin anotar'}`;
