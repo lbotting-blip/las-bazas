@@ -74,11 +74,12 @@ dialog{width:min(440px,calc(100% - 24px));border:0;border-radius:10px;padding:24
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const cp=o=>JSON.parse(JSON.stringify(o)),sum=a=>a.reduce((x,y)=>x+(y||0),0),range=n=>[...Array(Math.max(0,n)).keys()];
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem('podrida.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('podrida.'+k,JSON.stringify(v))}catch{}}};
-const DEF={hook:false,jackpot:false,minus:false,ntall:false};
+const DEF={hook:false,jackpot:false,minus:false,ntall:false,pass:false};
 const RULES=[['hook','No puede dar justo','Lo pedido entre todos no puede sumar igual que las cartas repartidas. No corre en las rondas de 1'],
  ['jackpot','Jackpot','El que pide más de la mitad de las bazas de la ronda y cumple suma 20 en vez de 10, más las que hizo. Corre desde la ronda de 4 hasta la otra de 4'],
  ['minus','Restar','El que no cumple pierde 10, pero suma las bazas que hizo'],
- ['ntall','Una sin triunfo por jugador','Se juegan tantas rondas sin triunfo como jugadores, así a cada uno le toca ser mano']];
+ ['ntall','Una sin triunfo por jugador','Se juegan tantas rondas sin triunfo como jugadores, así a cada uno le toca ser mano'],
+ ['pass','No más de 3 pases seguidos','El que pidió 0 en tres rondas seguidas tiene que pedir al menos 1 en la siguiente']];
 const old=ls.get('draft2',null)||{};
 let games=ls.get('games',{}),synced=ls.get('synced',{}),cur=ls.get('cur',null),draft=ls.get('draft3',null)||{names:old.names||['','','',''],first:old.first||0,opts:{...DEF,...old.opts}};
 let view='ronda',sel=null,undo=[],ask=null,db=null,touched=false;
@@ -93,6 +94,8 @@ const totals=(g,upto=1e9)=>g.names.map((_,p)=>sum(g.rounds.map((r,i)=>r.made[p]!
 const nowI=g=>g.rounds.findIndex(r=>!r.done);
 const dealer=(g,i)=>(g.first+i)%g.names.length;
 const order=(g,i)=>g.names.map((_,k)=>(dealer(g,i)+1+k)%g.names.length);
+// ¿pedir 0 en la ronda i dejaría a p con más de 3 pases seguidos? (mira para los dos lados, por si se corrige una ronda vieja)
+function noPass(g,i,p){if(!g.opts.pass)return false;let n=1;for(const d of [-1,1])for(let j=i+d;g.rounds[j]?.bids[p]===0;j+=d)n++;return n>3}
 // mazo de 52: suben hasta 7 (o lo que alcance), una sin triunfo con el máximo, y bajan
 const lab=r=>r.c+(r.nt?' sin triunfo':'');
 function seq(d){const m=Math.min(7,Math.floor(52/d.names.length)),u=range(m).map(x=>({c:x+1}));return [...u,...range(d.opts.ntall?d.names.length:1).map(()=>({c:m,nt:true})),...[...u].reverse()]}
@@ -194,8 +197,8 @@ function ronda(){const g=G();if(!g)return setup();const n=nowI(g),a=active(g),i=
   if(!bf)m=`Van pedidas ${s} de ${r.c}`;else if(g.opts.hook&&r.c>1&&s===r.c){bad=true;m=`Lo pedido da justo ${r.c}: cambien un pedido`}
   else if(!mf)m=r.made.every(x=>x===null)?(s===r.c?`Pidieron justo ${r.c}`:s>r.c?`Pidieron ${s} y hay ${r.c} bazas: no pueden cumplir todos`:`Pidieron ${s} y hay ${r.c} bazas: alguien se lleva de más`):`Van ${h} de ${r.c} bazas`;
   else if(h!==r.c){bad=true;m=`En la ronda de ${lab(r)} suman ${h} bazas y se jugaron ${r.c}. Tocá la casilla que esté mal.`}else m=`Ronda de ${lab(r)} completa`;
-  let ban=-1;if(a&&a.k==='bids'&&g.opts.hook&&r.c>1&&a.p===dealer(g,i)){const o=r.bids.filter((_,p)=>p!==a.p);if(full(o))ban=r.c-sum(o)}
-  pad=`<section class="panel dock">${a?`<h3>${esc(g.names[a.p])}: ${a.k==='bids'?'¿cuántas pide?':'¿cuántas hizo?'}${a.k==='made'?` <small>Pidió ${r.bids[a.p]}</small>`:''}</h3><div class="pad">${range(r.c+1).map(v=>`<button id="v${v}" data-a="val" data-v="${v}" aria-pressed="${r[a.k][a.p]===v}" class="${v===ban?'no':''} ${a.k==='made'&&v===r.bids[a.p]?'bid':''}" ${v===ban?'disabled':''}>${v}</button>`).join('')}</div>`:''}<p class="${bad?'bad':''}" role="status">${m}</p></section>`}
+  let ban=-1;const np=!!a&&a.k==='bids'&&noPass(g,i,a.p),no=v=>v===ban||np&&!v;if(a&&a.k==='bids'&&g.opts.hook&&r.c>1&&a.p===dealer(g,i)){const o=r.bids.filter((_,p)=>p!==a.p);if(full(o))ban=r.c-sum(o)}
+  pad=`<section class="panel dock">${a?`<h3>${esc(g.names[a.p])}: ${a.k==='bids'?'¿cuántas pide?':'¿cuántas hizo?'}${a.k==='made'?` <small>Pidió ${r.bids[a.p]}</small>`:''}</h3><div class="pad">${range(r.c+1).map(v=>`<button id="v${v}" data-a="val" data-v="${v}" aria-pressed="${r[a.k][a.p]===v}" class="${no(v)?'no':''} ${a.k==='made'&&v===r.bids[a.p]?'bid':''}" ${no(v)?'disabled':''}>${v}</button>`).join('')}</div>`:''}<p class="${bad?'bad':''}" role="status">${m}${np?`<br>${esc(g.names[a.p])} no puede pasar: serían más de 3 seguidas`:''}</p></section>`}
  const cell=(q,j,p,k)=>{const v=q[k][p],can=(j===n||q.done||n<0||q.made.some(x=>x!==null))&&(k==='bids'||full(q.bids)),on=a&&a.i===j&&a.p===p&&a.k===k;let c=k==='bids'?'b':'m',x=v??'',l=`${g.names[p]}, ronda de ${lab(q)}, ${k==='bids'?'pide':'hizo'} ${v??'sin anotar'}`;
   if(k==='made'&&v!==null){const z=pts(g.opts,q.bids[p],v,q.c);x=num(z);c+=q.bids[p]===v?' hit':' miss';l+=`, ${z} puntos`}
   return `<td class="${c}"><button id="k${j}-${p}-${k[0]}" data-a="cell" data-i="${j}" data-p="${p}" data-k="${k}" class="${on?'sel':''} ${/ hit/.test(c)?'ring':''}" aria-label="${esc(l)}" ${can?'':'disabled'}>${x}</button></td>`};

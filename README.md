@@ -39,6 +39,7 @@ Se prenden al crear cada partida:
 - **Jackpot:** quien pide más de la mitad de las bazas y cumple suma 20 + las bazas que hizo, en vez de 10. Corre desde la primera ronda de 4 cartas hasta la segunda de 4.
 - **Restar:** quien no cumple suma las bazas que hizo menos 10.
 - **Una sin triunfo por jugador:** se juegan tantas rondas sin triunfo como jugadores, para que a cada uno le toque ser mano una vez.
+- **No más de 3 pases seguidos:** quien pidió 0 en tres rondas seguidas tiene que pedir al menos 1 en la siguiente.
 
 ## Instalarlo en el celular
 
