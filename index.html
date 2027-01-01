@@ -121,7 +121,7 @@ function sync(snap){let ch=false;const seen={};
 
 // ---- ranking de la familia: resultados compartidos en Firestore, solo en la página pública ----
 // La clave de la familia llega en el link (#familia-...) y no está en este código.
-const PROJECT='',API='https://firestore.googleapis.com/v1/',WEB=!!document.querySelector('link[rel=manifest]');
+const PROJECT='las-bazas-79d2b',API='https://firestore.googleapis.com/v1/',WEB=!!document.querySelector('link[rel=manifest]');
 const ROOT=`projects/${PROJECT}/databases/(default)/documents`,NET=WEB&&!!PROJECT;
 let fam=NET?ls.get('fam',''):'',rem=ls.get('rem',{}),since=ls.get('since',''),allAt=ls.get('allAt',0),cola=ls.get('cola',{}),okAt=ls.get('okAt',0),netMsg='',sending=false,later=0;
 const keep=()=>{for(const [k,v] of Object.entries({fam,rem,since,allAt,cola,okAt}))ls.set(k,v)};
