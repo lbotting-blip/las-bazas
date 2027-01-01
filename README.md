@@ -52,7 +52,9 @@ El ranking muestra cuántas partidas ganó y jugó cada persona, y qué porcenta
 - **Sin clave**, cuenta las partidas de ese dispositivo.
 - **Con la clave de una familia**, todos los dispositivos ven el mismo ranking y se actualiza cada vez que alguien termina una partida. Si no hay internet, la partida se sube cuando vuelve la conexión.
 
-Quien tiene la clave puede ver y modificar los resultados de esa familia, así que conviene compartirla solo entre ustedes. La clave no está en este repositorio.
+El botón **Editar** del ranking de la familia permite elegir quiénes aparecen, para jugar con otras personas sin sumarlas. Pide una contraseña aparte, que revisa la base de datos. Las partidas no se borran.
+
+Quien tiene la clave puede ver y modificar los resultados de esa familia, así que conviene compartirla solo entre ustedes. Ni la clave ni la contraseña están en este repositorio.
 
 ## Para programar
 
@@ -83,7 +85,7 @@ Después abrí `http://localhost:8000`. Lo que se sube a `main` se publica solo 
 Los resultados se guardan en Cloud Firestore. Para tener tu propia base:
 
 1. Creá un proyecto en [Firebase](https://console.firebase.google.com/) y adentro una base de Firestore en modo producción.
-2. Publicá estas reglas, cambiando `TU-CLAVE` por una clave larga y difícil de adivinar, en minúsculas y con guiones:
+2. Publicá estas reglas, cambiando `TU-CLAVE` por una clave larga y difícil de adivinar, en minúsculas y con guiones, y `TU-CONTRASEÑA` por la contraseña para editar el ranking, en minúsculas y sin acentos:
 
    ```
    rules_version = '2';
@@ -105,12 +107,27 @@ Los resultados se guardan en Cloud Firestore. Para tener tu propia base:
                && request.resource.data.rounds <= 30
                && request.resource.data.created is int));
        }
+       match /familias/TU-CLAVE/ajustes/ranking {
+         allow read: if true;
+         allow create, update: if request.resource.data.keys().hasOnly(['mod', 'si', 'no'])
+           && request.resource.data.mod == request.time
+           && request.resource.data.si is list
+           && request.resource.data.si.size() <= 300
+           && request.resource.data.no is list
+           && request.resource.data.no.size() <= 300
+           && getAfter(/databases/$(db)/documents/familias/TU-CLAVE/llave/editar).data.mod == request.time;
+       }
+       match /familias/TU-CLAVE/llave/editar {
+         allow create, update: if request.resource.data.keys().hasOnly(['mod', 'clave'])
+           && request.resource.data.mod == request.time
+           && request.resource.data.clave == 'TU-CONTRASEÑA';
+       }
      }
    }
    ```
 
 3. En `index.html`, poné el ID de tu proyecto en `PROJECT`.
-4. Entrá a tu página con `#familia-TU-CLAVE` al final de la dirección. No subas la clave a un repositorio público.
+4. Entrá a tu página con `#familia-TU-CLAVE` al final de la dirección. No subas la clave ni la contraseña a un repositorio público.
 
 </details>
 

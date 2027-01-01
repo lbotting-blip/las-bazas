@@ -60,6 +60,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:
 .g{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:12px 0;border-bottom:1px solid var(--rule);align-items:center}.g small{color:var(--mute);font-size:14px;display:block}
 .g button,.acts button{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 .rk{font-size:28px;margin-bottom:6px}.pos{display:inline-block;min-width:2em;color:var(--mute)}.rkt td:first-child{overflow-wrap:anywhere}.rkt tbody tr:first-child td:first-child{font-weight:700}.key{grid-template-columns:minmax(0,1fr) auto}
+.rkh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.rkh button{flex:none;padding:6px 0;font-size:14px;color:var(--mute);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}.hid{-webkit-text-security:disc}
 .acts{display:flex;gap:6px 18px;flex-wrap:wrap}.acts button{padding-left:0}#st{color:var(--mute);font-size:14px}
 .add{display:flex;align-items:center;gap:8px;padding:6px 0;margin-bottom:6px;color:var(--mute);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 .add svg,#steps svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -126,8 +127,8 @@ function sync(snap){let ch=false;const seen={};
 // La clave de la familia llega en el link (#familia-...) y no está en este código.
 const PROJECT='las-bazas-79d2b',API='https://firestore.googleapis.com/v1/',WEB=!!document.querySelector('link[rel=manifest]');
 const ROOT=`projects/${PROJECT}/databases/(default)/documents`,NET=WEB&&!!PROJECT;
-let fam=NET?ls.get('fam',''):'',rem=ls.get('rem',{}),since=ls.get('since',''),allAt=ls.get('allAt',0),cola=ls.get('cola',{}),okAt=ls.get('okAt',0),netMsg='',sending=false,later=0;
-const keep=()=>{for(const [k,v] of Object.entries({fam,rem,since,allAt,cola,okAt}))ls.set(k,v)};
+let fam=NET?ls.get('fam',''):'',rem=ls.get('rem',{}),since=ls.get('since',''),allAt=ls.get('allAt',0),cola=ls.get('cola',{}),okAt=ls.get('okAt',0),quien=ls.get('quien',null),netMsg='',edit=null,sinReglas=false,sending=false,later=0;
+const keep=()=>{for(const [k,v] of Object.entries({fam,rem,since,allAt,cola,okAt,quien}))ls.set(k,v)};
 const anon=n=>/^jugador \d+( \d+)?$/i.test(n.trim());
 const ended=g=>!!g&&g.rounds.length>0&&nowI(g)<0;
 const result=g=>({names:g.names,pts:totals(g),hits:g.names.map((_,p)=>g.rounds.filter(r=>r.bids[p]===r.made[p]).length),rounds:g.rounds.length,created:g.created});
@@ -136,24 +137,31 @@ async function call(path,body){const x=await fetch(API+path,{method:'POST',heade
   if(!x.ok)throw Object.assign(new Error(x.status),{status:x.status});return x.json()}
 const enc=v=>Array.isArray(v)?{arrayValue:{values:v.map(enc)}}:typeof v==='boolean'?{booleanValue:v}:typeof v==='number'?{integerValue:String(Math.round(v))}:{stringValue:String(v)};
 const dec=f=>f.arrayValue?(f.arrayValue.values||[]).map(dec):f.integerValue!==undefined?+f.integerValue:f.stringValue??f.booleanValue??f.timestampValue;
+const plain=n=>String(n).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
+// quiénes aparecen en el ranking: {si,no} con nombres; null = todos
+async function pullWho(code){try{const [x]=await call(`${ROOT}:batchGet`,{documents:[`${ROOT}/familias/${code}/ajustes/ranking`]});sinReglas=false;const f=x?.found?.fields;if(!f)return null;const o={si:dec(f.si).map(String),no:dec(f.no).map(String)};return o.si.length+o.no.length?o:null}
+  catch(e){if(e.status!==403)throw e;sinReglas=true;return null}}
+// la contraseña la revisan las reglas de Firestore: va a un documento que nadie puede leer, y sin ella el cambio se rechaza
+async function putWho(clave,who){const w=(path,o)=>({update:{name:`${ROOT}/familias/${fam}/${path}`,fields:Object.fromEntries(Object.entries(o).map(([a,b])=>[a,enc(b)]))},updateTransforms:[{fieldPath:'mod',setToServerValue:'REQUEST_TIME'}]});
+  await call(`${ROOT}:commit`,{writes:[w('llave/editar',{clave}),...(who?[w('ajustes/ranking',who)]:[])]})}
 // trae lo nuevo desde la última vez; una vez por día, todo de nuevo
 async function pull(code=fam){const whole=code!==fam||!since||Date.now()-allAt>864e5,from=whole?'':new Date(Date.parse(since)-15000).toISOString();
-  const rows=await call(`${ROOT}/familias/${encodeURIComponent(code)}:runQuery`,{structuredQuery:{from:[{collectionId:'partidas'}],orderBy:[{field:{fieldPath:'mod'}}],...(from?{where:{fieldFilter:{field:{fieldPath:'mod'},op:'GREATER_THAN_OR_EQUAL',value:{timestampValue:from}}}}:{})}});
+  const [rows,who]=await Promise.all([call(`${ROOT}/familias/${encodeURIComponent(code)}:runQuery`,{structuredQuery:{from:[{collectionId:'partidas'}],orderBy:[{field:{fieldPath:'mod'}}],...(from?{where:{fieldFilter:{field:{fieldPath:'mod'},op:'GREATER_THAN_OR_EQUAL',value:{timestampValue:from}}}}:{})}}),pullWho(code)]);
   const out=whole?{}:{...rem};let last=whole?'':since;
   for(const {document:d} of rows){if(!d)continue;const id=d.name.split('/').pop(),o=Object.fromEntries(Object.entries(d.fields||{}).map(([k,v])=>[k,dec(v)]));if(o.mod>last)last=o.mod;
     if(Array.isArray(o.names)&&Array.isArray(o.pts)&&Array.isArray(o.hits))out[id]={names:o.names.map(String),pts:o.pts.map(Number),hits:o.hits.map(Number),rounds:+o.rounds||0,created:+o.created||0};else delete out[id]}
-  return {out,last,whole}}
-function take({out,last,whole}){const ch=JSON.stringify(out)!==JSON.stringify(rem);rem=out;since=last;if(whole)allAt=Date.now();okAt=Date.now();return ch}
+  return {out,last,whole,who}}
+function take({out,last,whole,who}){rem=out;quien=who;since=last;if(whole)allAt=Date.now();okAt=Date.now()}
 async function flush(){if(!fam||sending)return;sending=true;clearTimeout(later);
   try{for(const id of Object.keys(cola)){const g=games[id],o=counts(g)?result(g):{del:true},k=JSON.stringify(o);
       await call(`${ROOT}:commit`,{writes:[{update:{name:`${ROOT}/familias/${fam}/partidas/${id}`,fields:Object.fromEntries(Object.entries(o).map(([a,b])=>[a,enc(b)]))},updateTransforms:[{fieldPath:'mod',setToServerValue:'REQUEST_TIME'}]}]});
       if(o.del)delete rem[id];else rem[id]=o;const now=games[id];if(JSON.stringify(counts(now)?result(now):{del:true})===k)delete cola[id];keep()}
     take(await pull());netMsg='';keep()}
   catch(e){netMsg=e.status===403?'La clave de la familia no funciona.':navigator.onLine===false?'Sin internet: se muestra lo último guardado.':'No se pudo actualizar. Se vuelve a intentar solo.'}
-  sending=false;if(view==='ranking'&&document.activeElement?.type!=='text')render();
+  sending=false;if(view==='ranking'&&!edit&&document.activeElement?.type!=='text')render();
   if(Object.keys(cola).length)later=setTimeout(flush,netMsg?30000:1000)}
 function share(id){if(!fam)return;if(counts(games[id])||rem[id]){cola[id]=1;keep();clearTimeout(later);later=setTimeout(flush,1200)}}
-const code=t=>{const m=String(t).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return (m.match(/familia-([a-z0-9-]+)/)?.[1]??m.replace(/[^a-z0-9]+/g,'-')).replace(/^-+|-+$/g,'').slice(0,80)};
+const code=t=>{const m=plain(t);return (m.match(/familia-([a-z0-9-]+)/)?.[1]??m.replace(/[^a-z0-9]+/g,'-')).replace(/^-+|-+$/g,'').slice(0,80)};
 async function join2(t){const c=code(t);if(!NET||!c)return;if(c===fam){iosUrl();return}
   say('Entrando al ranking de la familia…');
   try{const got=await pull(c);fam=c;rem={};take(got);cola={};for(const g of Object.values(games))if(counts(g))cola[g.id]=1;netMsg='';keep();iosUrl();document.activeElement?.blur?.();go('ranking');say('Listo, este dispositivo ya está en el ranking de la familia');flush()}
@@ -211,12 +219,14 @@ const winners=g=>{const t=totals(g),m=Math.max(...t);return g.names.filter((_,p)
 function stats(g){const hit=g.names.map((_,p)=>g.rounds.filter(r=>r.bids[p]===r.made[p]).length),h=Math.max(...hit),l=Math.min(...hit),n=g.rounds.length;
  return `<p class="msg">Más cumplidor: ${esc(join(g.names.filter((_,p)=>hit[p]===h)))}, ${h} de ${n}.${l<h?`<br>Al que más se la pudrieron: ${esc(join(g.names.filter((_,p)=>hit[p]===l)))}, cumplió ${l} de ${n}.`:''}</p>`}
 const day=t=>new Date(t).toLocaleDateString('es-AR',{day:'numeric',month:'long',year:'numeric'});
-function table(){const all=fam?{...rem}:{};for(const g of Object.values(games))if(!fam||cola[g.id]){if(ended(g))all[g.id]=result(g);else delete all[g.id]}for(const id in cola)if(!games[id])delete all[id];
- const st={},L=Object.values(all).filter(g=>!g.names.every(anon)).sort((a,b)=>a.created-b.created);
- for(const g of L){const m=Math.max(...g.pts);g.names.forEach((n,p)=>{if(anon(n))return;const k=n.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' '),s=st[k]??={j:0,w:0,h:0,r:0};s.n=n.trim();s.j++;if(g.pts[p]===m)s.w++;s.h+=g.hits[p]||0;s.r+=g.rounds})}
- const q=s=>s.r?s.h/s.r:0;return {n:L.length,last:L.at(-1)?.created,rows:Object.values(st).sort((a,b)=>b.w-a.w||q(b)-q(a)||b.j-a.j).map(s=>({...s,q:Math.round(q(s)*100)}))}}
-function ranking2(){const t=table(),pend=Object.keys(cola).filter(id=>counts(games[id])).length;
- return `<section class="panel"><h2 class="rk">Ranking de jugadores</h2><p class="sub">${t.n?`${t.n===1?'1 partida':t.n+' partidas'}${fam?' de la familia':' en este dispositivo'}. La última, el ${day(t.last)}.`:'Todavía no hay partidas terminadas.'}</p>
+function table(todos){const ver=k=>todos||!fam||!quien||quien.si.includes(k);const all=fam?{...rem}:{};for(const g of Object.values(games))if(!fam||cola[g.id]){if(ended(g))all[g.id]=result(g);else delete all[g.id]}for(const id in cola)if(!games[id])delete all[id];
+ const st={},L=Object.values(all).filter(g=>g.names.some(n=>!anon(n)&&ver(plain(n)))).sort((a,b)=>a.created-b.created);
+ for(const g of L){const m=Math.max(...g.pts);g.names.forEach((n,p)=>{if(anon(n))return;const k=plain(n),s=st[k]??={k,j:0,w:0,h:0,r:0};s.n=n.trim();s.j++;if(g.pts[p]===m)s.w++;s.h+=g.hits[p]||0;s.r+=g.rounds})}
+ const q=s=>s.r?s.h/s.r:0;return {n:L.length,last:L.at(-1)?.created,rows:Object.values(st).filter(s=>ver(s.k)).sort((a,b)=>b.w-a.w||q(b)-q(a)||b.j-a.j).map(s=>({...s,q:Math.round(q(s)*100)}))}}
+function editor(){const e=edit;if(!e.list)return `<section class="panel"><h2 class="rk">Editar el ranking</h2><p class="sub">Escribí la contraseña para elegir quiénes aparecen.</p><div class="who key"><input type="text" class="hid" id="pw" aria-label="Contraseña" placeholder="Contraseña" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"><button class="d" id="pwok" data-a="rkPass" aria-pressed="true" ${e.busy?'disabled':''}>Entrar</button></div><p class="bad" role="alert">${esc(e.msg||'')}</p><div class="acts"><button class="ghost" id="rkx" data-a="rkClose">Cancelar</button></div></section>`;
+ return `<section class="panel"><h2 class="rk">Editar el ranking</h2><p class="sub">Marcá quiénes aparecen. Los nombres nuevos no aparecen hasta que los marques acá. Las partidas no se borran.</p>${e.list.map((x,i)=>`<div class="f"><label for="w${i}">${esc(x.n)}<small>${x.nuevo?'Nombre nuevo, ':''}${x.j===1?'1 partida':x.j+' partidas'}</small></label><input type="checkbox" id="w${i}" data-w="${i}" ${x.on?'checked':''}></div>`).join('')||'<p class="msg">Todavía no hay jugadores.</p>'}<p class="bad" role="alert">${esc(e.msg||'')}</p>${e.list.length?`<button class="go" id="rksave" data-a="rkSave" ${e.busy?'disabled':''}>Guardar</button>`:''}<div class="acts"><button class="ghost" id="rkx" data-a="rkClose">Cancelar</button></div></section>`}
+function ranking2(){if(edit)return editor();const t=table(),pend=Object.keys(cola).filter(id=>counts(games[id])).length;
+ return `<section class="panel"><div class="rkh"><h2 class="rk">Ranking de jugadores</h2>${fam?'<button id="rkedit" data-a="rkEdit">Editar</button>':''}</div><p class="sub">${t.n?`${t.n===1?'1 partida':t.n+' partidas'}${fam?' de la familia':' en este dispositivo'}. La última, el ${day(t.last)}.`:fam&&quien&&Object.keys(rem).length?'Todavía no hay nadie marcado para aparecer.':'Todavía no hay partidas terminadas.'}</p>
  ${t.rows.length?`<table class="fam rkt"><thead><tr><th>Jugador</th><th>Ganó</th><th>Jugó</th><th>Cumplió</th></tr></thead><tbody>${t.rows.map((s,i)=>`<tr><td><span class="pos">${i+1}º</span>${esc(s.n)}</td><td><b>${s.w}</b></td><td>${s.j}</td><td>${s.q}%</td></tr>`).join('')}</tbody></table><p class="msg sub">Se ordena por partidas ganadas. Si empatan, va primero quien más veces cumplió lo que pidió.</p>`:''}
  ${fam?`<p class="sub" role="status">${netMsg||(okAt?`Actualizado a las ${new Date(okAt).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false})}.`:'')}${pend?` Falta subir ${pend===1?'1 partida':pend+' partidas'}.`:''}</p>`:''}</section>
  ${fam?`<section class="panel"><h3>Sumar a alguien de la familia</h3><p class="sub">Con este link su celu entra al mismo ranking. Pasalo solo a la familia: el que lo tiene ve los resultados y puede sumar partidas.</p><button class="go" id="famshare" data-a="famShare">Pasar el link</button></section>`
@@ -230,11 +240,22 @@ function render(){if(!V[view])view='ronda';const f=document.activeElement?.id,o=
  $('app').innerHTML=V[view]();const g=$('grid');if(g){g.scrollLeft=x;g.scrollTop=y;const s=g.querySelector('.sel'),k=s?s.id:'';if(s&&(k!==shown||!o)){const c=s.parentElement,w=g.querySelector('tbody th').offsetWidth,h=g.querySelector('thead').offsetHeight;
   const R=c.getBoundingClientRect(),Q=g.getBoundingClientRect();if(R.left<Q.left+w)g.scrollLeft-=Q.left+w-R.left+4;else if(R.right>Q.right)g.scrollLeft+=R.right-Q.right+42;if(R.top<Q.top+h)g.scrollTop-=Q.top+h-R.top+4;else if(R.bottom+46>Q.bottom)g.scrollTop+=R.bottom+46-Q.bottom}shown=k}
  const e=f&&$(f);if(e&&!e.disabled)e.focus({preventScroll:true})}
-const go=v=>{if(v==='ranking'&&fam)setTimeout(flush);view=v;sel=null;ask=null;render();scrollTo(0,0)};
+const go=v=>{edit=null;if(v==='ranking'&&fam)setTimeout(flush);view=v;sel=null;ask=null;render();scrollTo(0,0)};
 function setOpt(k,v){touched=true;draft.opts[k]=v;ls.set('draft3',draft)}
 function start(names,first,cards,o){const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);games[id]={id,created:Date.now(),updated:0,names,first,opts:cp(o),rounds:cards.map(c=>newR(c,names.length))};cur=id;undo=[];save();go('ronda')}
 
+const fallo=e=>e.status===403?(sinReglas?'Falta publicar las reglas nuevas en Firebase.':'Esa no es la contraseña.'):'No se pudo conectar. Fijate si hay internet y probá de nuevo.';
 const A={
+ rkEdit(){edit={};render();$('pw').focus()},
+ rkClose(){edit=null;render();flush()},
+ async rkPass(){const e=edit,c=plain($('pw').value);if(!c||e.busy)return;e.busy=true;e.msg='';$('pwok').disabled=true;
+  try{await putWho(c);take(await pull());keep();e.clave=c;e.list=table(true).rows.map(s=>({k:s.k,n:s.n,j:s.j,on:!quien||quien.si.includes(s.k),nuevo:!!quien&&!quien.si.includes(s.k)&&!quien.no.includes(s.k)})).sort((a,b)=>b.nuevo-a.nuevo||b.j-a.j||a.n.localeCompare(b.n,'es'))}
+  catch(x){if(x.status===403)await pullWho(fam).catch(()=>{});e.msg=fallo(x)}
+  e.busy=false;if(edit===e){render();if(e.list)scrollTo(0,0);else $('pw').focus()}},
+ async rkSave(){const e=edit;if(e.busy)return;e.busy=true;e.msg='';render();
+  const has=new Set(e.list.map(x=>x.k)),f=(on,prev)=>[...e.list.filter(x=>x.on===on).map(x=>x.k),...(prev||[]).filter(k=>!has.has(k))],who={si:f(true,quien?.si),no:f(false,quien?.no)};
+  try{await putWho(e.clave,who);quien=who;keep();if(edit===e){edit=null;render();scrollTo(0,0)}say('Ranking actualizado para toda la familia')}
+  catch(x){e.msg=fallo(x);e.busy=false;if(edit===e)render()}},
  famJoin(){join2($('clave').value)},
  async famShare(){const url=famLink();try{if(navigator.share&&(ios||droid))await navigator.share({title:'Las Bazas',text:'Anotador de Las Bazas con el ranking de la familia',url});else{await navigator.clipboard.writeText(url);say('Link copiado')}}catch(e){if(e.name!=='AbortError')say(url)}},
  async install(){if(!ask2){showHow();return}const e=ask2;ask2=null;try{e.prompt();const c=await e.userChoice;if(c.outcome==='accepted'){added=true;render()}}catch{showHow()}},
@@ -259,8 +280,8 @@ const A={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset)});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.n){draft.names[+t.dataset.n]=t.value;touched=true;ls.set('draft3',draft)}});
-document.addEventListener('change',e=>{const t=e.target;if(RULES.some(x=>x[0]===t.id)){setOpt(t.id,t.checked);render()}});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='clave')join2(e.target.value);if(e.key==='Enter'&&e.target.dataset.n){const n=$('n'+(+e.target.dataset.n+1));n?n.focus():e.target.blur()}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.w&&edit?.list)edit.list[+t.dataset.w].on=t.checked;if(RULES.some(x=>x[0]===t.id)){setOpt(t.id,t.checked);render()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pw')A.rkPass();if(e.key==='Enter'&&e.target.id==='clave')join2(e.target.value);if(e.key==='Enter'&&e.target.dataset.n){const n=$('n'+(+e.target.dataset.n+1));n?n.focus():e.target.blur()}});
 if(NET){const fromHash=()=>{if(/^#familia-/.test(location.hash))join2(location.hash)},fresh=()=>{if(!document.hidden)flush()};
  addEventListener('hashchange',fromHash);addEventListener('online',()=>{fromHash();fresh()});document.addEventListener('visibilitychange',fresh);setInterval(()=>{if(view==='ranking')fresh()},20000);setTimeout(()=>{iosStart();fromHash();fresh()})}
 function iosStart(){if(fam&&!/^#familia-/.test(location.hash))iosUrl()}
